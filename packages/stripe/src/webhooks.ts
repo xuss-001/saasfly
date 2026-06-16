@@ -11,32 +11,32 @@ function isSubscriptionActive(subscription: Stripe.Subscription): boolean {
   return ACTIVE_STATUSES.includes(subscription.status);
 }
 
-async function upsertCustomer(userId: string): Promise<{ id: number }> {
-  const existing = await db
-    .selectFrom("Customer")
-    .select(["id"])
-    .where("authUserId", "=", userId)
-    .executeTakeFirst();
-
-  if (existing) {
-    return existing;
-  }
-
-  const result = await db
+async function ensureCustomer(userId: string): Promise<{ id: number }> {
+  await db
     .insertInto("Customer")
     .values({
       authUserId: userId,
       plan: SubscriptionPlan.FREE,
     })
+    .onConflict((oc) => oc.column("authUserId").doNothing())
+    .execute();
+
+  const customer = await db
+    .selectFrom("Customer")
+    .select(["id"])
+    .where("authUserId", "=", userId)
     .executeTakeFirst();
 
-  return { id: Number(result.insertId) };
+  if (!customer) {
+    throw new Error(`Failed to ensure customer for userId: ${userId}`);
+  }
+  return customer;
 }
 
 async function activateSubscription(
   subscription: Stripe.Subscription,
 ): Promise<void> {
-  const customerId =
+  const stripeCustomerId =
     typeof subscription.customer === "string"
       ? subscription.customer
       : subscription.customer.id;
@@ -47,16 +47,35 @@ async function activateSubscription(
     return;
   }
 
-  const customer = await upsertCustomer(userId);
-
   const priceId = subscription.items.data[0]?.price.id;
   const plan = getSubscriptionPlan(priceId);
 
+  if (!plan) {
+    console.warn(
+      `Unknown priceId: ${priceId}, updating subscription metadata without plan change`,
+    );
+    const customer = await ensureCustomer(userId);
+    await db
+      .updateTable("Customer")
+      .where("id", "=", customer.id)
+      .set({
+        stripeCustomerId,
+        stripeSubscriptionId: subscription.id,
+        stripePriceId: priceId ?? null,
+        stripeCurrentPeriodEnd: new Date(
+          subscription.current_period_end * 1000,
+        ),
+      })
+      .execute();
+    return;
+  }
+
+  const customer = await ensureCustomer(userId);
   await db
     .updateTable("Customer")
     .where("id", "=", customer.id)
     .set({
-      stripeCustomerId: customerId,
+      stripeCustomerId,
       stripeSubscriptionId: subscription.id,
       stripePriceId: priceId ?? null,
       stripeCurrentPeriodEnd: new Date(
@@ -83,9 +102,6 @@ async function deactivateSubscription(
     .executeTakeFirst();
 
   if (!customer) {
-    console.log(
-      `Customer not found for userId: ${userId}, skipping deactivate`,
-    );
     return;
   }
 
@@ -101,16 +117,6 @@ async function deactivateSubscription(
     .execute();
 }
 
-async function handleSubscriptionChange(
-  subscription: Stripe.Subscription,
-): Promise<void> {
-  if (isSubscriptionActive(subscription)) {
-    await activateSubscription(subscription);
-  } else {
-    await deactivateSubscription(subscription);
-  }
-}
-
 export async function handleEvent(event: Stripe.DiscriminatedEvent) {
   switch (event.type) {
     case "checkout.session.completed": {
@@ -122,7 +128,7 @@ export async function handleEvent(event: Stripe.DiscriminatedEvent) {
       const subscription = await stripe.subscriptions.retrieve(
         session.subscription as string,
       );
-      await handleSubscriptionChange(subscription);
+      await activateSubscription(subscription);
       console.log("✅ checkout.session.completed processed");
       break;
     }
@@ -136,7 +142,7 @@ export async function handleEvent(event: Stripe.DiscriminatedEvent) {
       const subscription = await stripe.subscriptions.retrieve(
         invoice.subscription as string,
       );
-      await handleSubscriptionChange(subscription);
+      await activateSubscription(subscription);
       console.log("✅ invoice.payment_succeeded processed");
       break;
     }
@@ -146,7 +152,11 @@ export async function handleEvent(event: Stripe.DiscriminatedEvent) {
     case "customer.subscription.paused":
     case "customer.subscription.resumed": {
       const subscription = event.data.object as Stripe.Subscription;
-      await handleSubscriptionChange(subscription);
+      if (isSubscriptionActive(subscription)) {
+        await activateSubscription(subscription);
+      } else {
+        await deactivateSubscription(subscription);
+      }
       console.log(`✅ ${event.type} processed`);
       break;
     }

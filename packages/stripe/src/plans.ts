@@ -18,6 +18,11 @@ export const PLANS: Record<
 
 type PlanType = (typeof SubscriptionPlan)[keyof typeof SubscriptionPlan];
 
-export function getSubscriptionPlan(priceId: string | undefined): PlanType {
-  return priceId && PLANS[priceId] ? PLANS[priceId]! : SubscriptionPlan.FREE;
+export function getSubscriptionPlan(
+  priceId: string | undefined,
+): PlanType | undefined {
+  if (!priceId || !PLANS[priceId]) {
+    return undefined;
+  }
+  return PLANS[priceId];
 }

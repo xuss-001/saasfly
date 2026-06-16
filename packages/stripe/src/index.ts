@@ -1,6 +1,4 @@
-// @ts-ignore
-// @ts-nocheck
-import { Stripe } from "stripe";
+import Stripe from "stripe";
 
 import { env } from "./env.mjs";
 

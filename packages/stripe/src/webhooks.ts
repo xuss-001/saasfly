@@ -54,35 +54,24 @@ async function activateSubscription(
     console.warn(
       `Unknown priceId: ${priceId}, updating subscription metadata without plan change`,
     );
-    const customer = await ensureCustomer(userId);
-    await db
-      .updateTable("Customer")
-      .where("id", "=", customer.id)
-      .set({
-        stripeCustomerId,
-        stripeSubscriptionId: subscription.id,
-        stripePriceId: priceId ?? null,
-        stripeCurrentPeriodEnd: new Date(
-          subscription.current_period_end * 1000,
-        ),
-      })
-      .execute();
-    return;
   }
 
   const customer = await ensureCustomer(userId);
+
+  const update = {
+    stripeCustomerId,
+    stripeSubscriptionId: subscription.id,
+    stripePriceId: priceId ?? null,
+    stripeCurrentPeriodEnd: new Date(
+      subscription.current_period_end * 1000,
+    ),
+    ...(plan ? { plan } : {}),
+  };
+
   await db
     .updateTable("Customer")
     .where("id", "=", customer.id)
-    .set({
-      stripeCustomerId,
-      stripeSubscriptionId: subscription.id,
-      stripePriceId: priceId ?? null,
-      stripeCurrentPeriodEnd: new Date(
-        subscription.current_period_end * 1000,
-      ),
-      plan,
-    })
+    .set(update)
     .execute();
 }
 

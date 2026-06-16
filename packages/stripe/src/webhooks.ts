@@ -5,85 +5,127 @@ import { db, SubscriptionPlan } from "@saasfly/db";
 import { stripe } from ".";
 import { getSubscriptionPlan } from "./plans";
 
+async function updateCustomerSubscription(
+  subscription: Stripe.Subscription,
+): Promise<void> {
+  const customerId =
+    typeof subscription.customer === "string"
+      ? subscription.customer
+      : subscription.customer.id;
+
+  const { userId } = subscription.metadata;
+  if (!userId) {
+    throw new Error("Missing user id in subscription metadata");
+  }
+
+  const customer = await db
+    .selectFrom("Customer")
+    .selectAll()
+    .where("authUserId", "=", userId)
+    .executeTakeFirst();
+
+  if (!customer) {
+    throw new Error(`Customer not found for userId: ${userId}`);
+  }
+
+  const priceId = subscription.items.data[0]?.price.id;
+  const plan = getSubscriptionPlan(priceId);
+
+  await db
+    .updateTable("Customer")
+    .where("id", "=", customer.id)
+    .set({
+      stripeCustomerId: customerId,
+      stripeSubscriptionId: subscription.id,
+      stripePriceId: priceId ?? null,
+      stripeCurrentPeriodEnd: new Date(
+        subscription.current_period_end * 1000,
+      ),
+      plan,
+    })
+    .execute();
+}
+
+async function cancelCustomerSubscription(
+  subscription: Stripe.Subscription,
+): Promise<void> {
+  const { userId } = subscription.metadata;
+  if (!userId) {
+    console.log("Subscription has no userId in metadata, skipping cancel");
+    return;
+  }
+
+  const customer = await db
+    .selectFrom("Customer")
+    .selectAll()
+    .where("authUserId", "=", userId)
+    .executeTakeFirst();
+
+  if (!customer) {
+    console.log(`Customer not found for userId: ${userId}, skipping cancel`);
+    return;
+  }
+
+  await db
+    .updateTable("Customer")
+    .where("id", "=", customer.id)
+    .set({
+      plan: SubscriptionPlan.FREE,
+      stripeSubscriptionId: null,
+      stripePriceId: null,
+      stripeCurrentPeriodEnd: null,
+    })
+    .execute();
+}
+
 export async function handleEvent(event: Stripe.DiscriminatedEvent) {
-  const session = event.data.object as Stripe.Checkout.Session;
-  if (event.type === "checkout.session.completed") {
-    const subscription = await stripe.subscriptions.retrieve(
-      session.subscription as string,
-    );
-    const customerId =
-      typeof subscription.customer === "string"
-        ? subscription.customer
-        : subscription.customer.id;
-    const { userId } = subscription.metadata;
-    if (!userId) {
-      throw new Error("Missing user id");
-    }
-    const customer = await db
-      .selectFrom("Customer")
-      .selectAll()
-      .where("authUserId", "=", userId)
-      .executeTakeFirst();
-
-    if (customer) {
-      return await db
-        .updateTable("Customer")
-        .where("id", "=", customer.id)
-        .set({
-          stripeCustomerId: customerId,
-          stripeSubscriptionId: subscription.id,
-          stripePriceId: subscription.items.data[0]?.price.id,
-        })
-        .execute();
-    }
-  }
-
-  if (event.type === "invoice.payment_succeeded") {
-    const subscription = await stripe.subscriptions.retrieve(
-      session.subscription as string,
-    );
-    const customerId =
-      typeof subscription.customer === "string"
-        ? subscription.customer
-        : subscription.customer.id;
-    const { userId } = subscription.metadata;
-    if (!userId) {
-      throw new Error("Missing user id");
-    }
-    const customer = await db
-      .selectFrom("Customer")
-      .selectAll()
-      .where("authUserId", "=", userId)
-      .executeTakeFirst();
-
-    /**
-     * User is already subscribed, update their info
-     */
-    if (customer) {
-      const priceId = subscription.items.data[0]?.price.id;
-      if (!priceId) {
-        return;
+  switch (event.type) {
+    case "checkout.session.completed": {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (!session.subscription) {
+        console.log("Checkout session has no subscription, skipping");
+        break;
       }
-
-      const plan = getSubscriptionPlan(priceId);
-      return await db
-        .updateTable("Customer")
-        .where("id", "=", customer.id)
-        .set({
-          stripeCustomerId: customerId,
-          stripeSubscriptionId: subscription.id,
-          stripePriceId: priceId,
-          stripeCurrentPeriodEnd: new Date(
-            subscription.current_period_end * 1000,
-          ),
-          plan: plan || SubscriptionPlan.FREE,
-        })
-        .execute();
+      const subscription = await stripe.subscriptions.retrieve(
+        session.subscription as string,
+      );
+      await updateCustomerSubscription(subscription);
+      console.log("✅ checkout.session.completed processed");
+      break;
     }
+
+    case "invoice.payment_succeeded": {
+      const invoice = event.data.object as Stripe.Invoice;
+      if (!invoice.subscription) {
+        console.log("Invoice has no subscription, skipping");
+        break;
+      }
+      const subscription = await stripe.subscriptions.retrieve(
+        invoice.subscription as string,
+      );
+      await updateCustomerSubscription(subscription);
+      console.log("✅ invoice.payment_succeeded processed");
+      break;
+    }
+
+    case "customer.subscription.created":
+    case "customer.subscription.updated": {
+      const subscription = event.data.object as Stripe.Subscription;
+      if (subscription.status === "active" || subscription.status === "trialing") {
+        await updateCustomerSubscription(subscription);
+      }
+      console.log(`✅ ${event.type} processed`);
+      break;
+    }
+
+    case "customer.subscription.deleted": {
+      const subscription = event.data.object as Stripe.Subscription;
+      await cancelCustomerSubscription(subscription);
+      console.log("✅ customer.subscription.deleted processed");
+      break;
+    }
+
+    default:
+      console.log(`ℹ️  Unhandled Stripe event type: ${event.type}`);
   }
-  if (event.type === "customer.subscription.updated") {
-    //add customer logic
-    console.log("event.type: ", event.type);
-  }
-  console.log("✅ Stripe Webhook Processed");
 }

@@ -13,9 +13,6 @@ const updateUserNameSchema = z.object({
 const insertCustomerSchema = z.object({
   userId: z.string(),
 });
-z.object({
-  userId: z.string(),
-});
 export const customerRouter = createTRPCRouter({
   updateUserName: protectedProcedure
     .input(updateUserNameSchema)
@@ -53,19 +50,6 @@ export const customerRouter = createTRPCRouter({
     .query(async ({ input }) => {
       noStore();
       const { userId } = input;
-      console.log("userId:", userId);
-      try {
-        console.log(
-          "result:",
-          await db
-            .selectFrom("Customer")
-            .where("authUserId", "=", userId)
-            .executeTakeFirst(),
-        );
-      } catch (e) {
-        console.error("e:", e);
-      }
-
       return await db
         .selectFrom("Customer")
         .where("authUserId", "=", userId)

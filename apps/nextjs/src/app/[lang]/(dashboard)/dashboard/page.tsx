@@ -37,14 +37,23 @@ export default async function DashboardPage({
   if (!user) {
     redirect(authOptions?.pages?.signIn ?? "/login-clerk");
   }
-  const customer = await trpc.customer.queryCustomer.query({
-    userId: user.id,
-  });
-  if (!customer) {
+
+  let customerError = false;
+  let customer = null;
+  try {
+    customer = await trpc.customer.queryCustomer.query({
+      userId: user.id,
+    });
+  } catch {
+    customerError = true;
+  }
+
+  if (!customerError && !customer) {
     await trpc.customer.insertCustomer.mutate({
       userId: user.id,
     });
   }
+
   // const accout
   const result: ClustersArray = await trpc.k8s.getClusters.query();
   if (result) {

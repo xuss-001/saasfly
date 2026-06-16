@@ -2,6 +2,8 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 
 import type { AppRouter } from "./root";
 
+export { appRouter } from "./root";
+
 export { createTRPCContext } from "./trpc";
 
 export { t } from "./trpc";

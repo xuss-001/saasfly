@@ -50,13 +50,9 @@ export const customerRouter = createTRPCRouter({
     .query(async ({ input }) => {
       noStore();
       const { userId } = input;
-      try {
-        return await db
-          .selectFrom("Customer")
-          .where("authUserId", "=", userId)
-          .executeTakeFirst();
-      } catch (e) {
-        return undefined;
-      }
+      return await db
+        .selectFrom("Customer")
+        .where("authUserId", "=", userId)
+        .executeTakeFirst();
     }),
 });

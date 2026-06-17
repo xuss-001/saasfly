@@ -2,6 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 
 import { authOptions, getCurrentUser } from "@saasfly/auth";
+import * as Icons from "@saasfly/ui/icons";
 import {
   Table,
   TableCaption,
@@ -38,6 +39,8 @@ export default async function DashboardPage({
     redirect(authOptions?.pages?.signIn ?? "/login-clerk");
   }
 
+  const dict = await getDictionary(lang);
+
   let customerError = false;
   let customer = null;
   try {
@@ -54,11 +57,32 @@ export default async function DashboardPage({
     });
   }
 
+  if (customerError) {
+    return (
+      <DashboardShell>
+        <DashboardHeader
+          heading="kubernetes"
+          text={dict.common.dashboard.title_text}
+        >
+          <K8sCreateButton dict={dict.business} />
+        </DashboardHeader>
+        <EmptyPlaceholder>
+          <EmptyPlaceholder.Icon name="Warning" />
+          <EmptyPlaceholder.Title>
+            {dict.common.dashboard.load_error_title}
+          </EmptyPlaceholder.Title>
+          <EmptyPlaceholder.Description>
+            {dict.common.dashboard.load_error_content}
+          </EmptyPlaceholder.Description>
+        </EmptyPlaceholder>
+      </DashboardShell>
+    );
+  }
+
   // const accout
   const result: ClustersArray = await trpc.k8s.getClusters.query();
   if (result) {
     const clusters = result;
-    const dict = await getDictionary(lang);
     return (
       <DashboardShell>
         <DashboardHeader

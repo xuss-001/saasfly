@@ -97,6 +97,8 @@
       "sidebar_nav_billing": "청구",
       "sidebar_nav_settings": "설정",
       "title_text": "클러스터 생성 및 관리。",
+      "load_error_title": "대시보드 로드 실패",
+      "load_error_content": "데이터를 로드하는 중 오류가 발생했습니다. 페이지를 새로고침해 주세요.",
       "": ""
     },
     "": ""

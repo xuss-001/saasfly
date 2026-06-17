@@ -97,6 +97,8 @@
       "sidebar_nav_billing": "請求",
       "sidebar_nav_settings": "設定",
       "title_text": "クラスターの作成と管理。",
+      "load_error_title": "ダッシュボードの読み込みに失敗しました",
+      "load_error_content": "データの読み込み中にエラーが発生しました。ページを更新してください。",
       "": ""
     },
     "": ""

@@ -97,6 +97,8 @@
       "sidebar_nav_billing": "账单",
       "sidebar_nav_settings": "设置",
       "title_text": "创建和管理集群。",
+      "load_error_title": "仪表板加载失败",
+      "load_error_content": "加载数据时出错，请刷新页面重试。",
       "": ""
     }
   },

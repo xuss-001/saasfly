@@ -96,7 +96,9 @@
       "sidebar_nav_clusters": "Clusters",
       "sidebar_nav_billing": "Billing",
       "sidebar_nav_settings": "Settings",
-      "title_text": "Create and manage clusters."
+      "title_text": "Create and manage clusters.",
+      "load_error_title": "Failed to load dashboard",
+      "load_error_content": "Something went wrong while loading your data. Please try refreshing the page.",
     },
     "": ""
   },
